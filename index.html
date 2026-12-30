@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Knights Kingdom</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:linear-gradient(#17213c,#39284e);color:#fff;font-family:Arial,sans-serif;text-align:center;min-height:100vh;padding:20px}
+h1{color:#ffd36d;margin:12px 0}
+p{color:#e6d9f4}
+.stats{display:flex;justify-content:center;gap:30px;margin:20px}
+#board{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;width:min(96vw,490px);margin:15px auto}
+.tile{aspect-ratio:1;background:#574776;border:2px solid #a28abc;border-radius:9px;font-size:clamp(20px,6vw,38px);display:grid;place-items:center;touch-action:manipulation;cursor:pointer}
+.tile.selected{border:3px solid #ffd36d;background:#8167a0}
+.tile.matched{animation:pop .25s ease-in-out}
+@keyframes pop{50%{transform:scale(1.2);filter:brightness(2)}}
+button{background:#d6a43e;border:0;border-radius:12px;padding:13px 20px;font-size:17px;font-weight:bold;color:#24172d;margin:8px}
+#message{min-height:25px;color:#ffe2a0}
+</style>
+</head>
+<body>
+<h1>⚔️ Knights Kingdom 🏰</h1>
+<p>Match three royal treasures!</p>
+<div class="stats">
+<span>⭐ Score: <b id="score">0</b></span>
+<span>🎯 Moves: <b id="moves">25</b></span>
+</div>
+<div id="board"></div>
+<button id="booster">💥 Clear Row (3)</button>
+<button id="restart">↻ Restart</button>
+<p id="message">Select two neighboring pieces to swap.</p>
+<script>
+const icons=["⚔️","🛡️","👑","💎","🏰","🔮"];
+const size=7;
+let cells=[],selected=-1,score=0,moves=25,boosters=3,busy=false;
+const board=document.getElementById("board");
+const message=document.getElementById("message");
+const random=()=>Math.floor(Math.random()*icons.length);
+let audio;
+function sound(freq=500){
+ try{
+ audio=audio||new(window.AudioContext||window.webkitAudioContext)();
+ const o=audio.createOscillator(),g=audio.createGain();
+ o.connect(g);g.connect(audio.destination);
+ o.frequency.value=freq;o.type="sine";
+ g.gain.setValueAtTime(.08,audio.currentTime);
+ g.gain.exponentialRampToValueAtTime(.001,audio.currentTime+.15);
+ o.start();o.stop(audio.currentTime+.15);
+ }catch(e){}
+}
+function draw(){
+ board.innerHTML="";
+ cells.forEach((value,i)=>{
+ const tile=document.createElement("div");
+ tile.className="tile"+(i===selected?" selected":"");
+ tile.textContent=value===null?"":icons[value];
+ tile.onclick=()=>choose(i);
+ board.appendChild(tile);
+ });
+ document.getElementById("score").textContent=score;
+ document.getElementById("moves").textContent=moves;
+ document.getElementById("booster").textContent="💥 Clear Row ("+boosters+")";
+}
+function matches(){
+ const found=new Set();
+ for(let r=0;r<size;r++)for(let c=0;c<size;c++){
+ const i=r*size+c,v=cells[i];
+ if(v===null)continue;
+ if(c<size-2&&v===cells[i+1]&&v===cells[i+2]){
+ let x=c;while(x<size&&cells[r*size+x]===v)found.add(r*size+x++);
+ }
+ if(r<size-2&&v===cells[i+size]&&v===cells[i+2*size]){
+ let y=r;while(y<size&&cells[y*size+c]===v)found.add(y++*size+c);
+ }
+ }
+ return [...found];
+}
+function fall(){
+ for(let c=0;c<size;c++){
+ let values=[];
+ for(let r=size-1;r>=0;r--){
+ const v=cells[r*size+c];
+ if(v!==null)values.push(v);
+ }
+ for(let r=size-1;r>=0;r--)
+ cells[r*size+c]=values[size-1-r]??random();
+ }
+}
+async function resolve(){
+ let found=matches(),rounds=0;
+ while(found.length&&rounds++<30){
+ sound(500+rounds*100);
+ found.forEach(i=>board.children[i]?.classList.add("matched"));
+ await new Promise(done=>setTimeout(done,220));
+ found.forEach(i=>cells[i]=null);
+ score+=found.length*10;
+ fall();draw();
+ found=matches();
+ }
+ busy=false;draw();
+ if(moves===0)message.textContent="🏆 Game over! Final score: "+score;
+}
+function adjacent(a,b){
+ return Math.abs(Math.floor(a/size)-Math.floor(b/size))+
+ Math.abs(a%size-b%size)===1;
+}
+async function choose(i){
+ if(busy||moves<=0)return;
+ if(selected<0){selected=i;draw();return;}
+ const a=selected;selected=-1;
+ if(a===i){draw();return;}
+ if(!adjacent(a,i)){selected=i;draw();return;}
+ [cells[a],cells[i]]=[cells[i],cells[a]];
+ if(!matches().length){
+ [cells[a],cells[i]]=[cells[i],cells[a]];
+ message.textContent="Try another swap!";
+ sound(220);draw();return;
+ }
+ moves--;busy=true;
+ message.textContent="✨ Royal match!";
+ draw();await resolve();
+}
+document.getElementById("booster").onclick=async()=>{
+ if(busy||moves<=0||boosters<=0)return;
+ busy=true;boosters--;moves--;
+ const row=selected>=0?Math.floor(selected/size):Math.floor(size/2);
+ selected=-1;
+ for(let c=0;c<size;c++)cells[row*size+c]=null;
+ score+=size*10;sound(180);
+ fall();draw();await resolve();
+};
+function start(){
+ score=0;moves=25;boosters=3;selected=-1;busy=false;
+ cells=Array.from({length:size*size},random);
+ let attempts=0;
+ while(matches().length&&attempts++<100)
+ matches().forEach(i=>cells[i]=random());
+ message.textContent="Select two neighboring pieces to swap.";
+ draw();
+}
+document.getElementById("restart").onclick=start;
+start();
+</script>
+</body>
+</html>
